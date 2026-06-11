@@ -122,57 +122,80 @@ ax_grafic = fig.add_subplot(gs[0, 1])
 ax_hist = fig.add_subplot(gs[1, 1])
 ax_dobanda = ax_grafic.twinx()
 
-# Harta
 ax_harta.set_xlim(-0.5, model.grid.width - 0.5)
 ax_harta.set_ylim(-0.5, model.grid.width - 0.5)
 
-b_pos = [a.pos for a in model.agents if type(a).__name__ == "HomeBuyer" and not getattr(a, 'has_home', False) and a.pos]
-s_pos = [a.pos for a in model.agents if type(a).__name__ == "Seller" and not getattr(a, 'is_sold', False) and a.pos]
+# Colectează pozițiile inițiale
+original_b_pos = [(a.pos[0], a.pos[1]) for a in model.agents if type(a).__name__ == "HomeBuyer" and not getattr(a, 'has_home', False) and a.pos]
 t_pos = [a.pos for a in model.agents if type(a).__name__ == "HomeBuyer" and getattr(a, 'has_home', False) and a.pos]
 
-if b_pos: ax_harta.scatter(*zip(*b_pos), c='blue', marker='o', s=40, alpha=0.7)
-if s_pos: ax_harta.scatter(*zip(*s_pos), c='red', marker='s', s=40, alpha=0.7)
-if t_pos: ax_harta.scatter(*zip(*t_pos), c='green', marker='*', s=120)
+# Creăm un set de locații vândute pentru a exclude vânzătorii de acolo
+sold_positions_set = set(t_pos)
+
+# Colectează pozițiile vânzătorilor, excluzându-le pe cele care tocmai au fost vândute
+original_s_pos = [
+    (a.pos[0], a.pos[1]) for a in model.agents
+    if type(a).__name__ == "Seller"
+    and not getattr(a, 'is_sold', False)
+    and a.pos
+    and a.pos not in sold_positions_set
+]
+
+# Aplică decalări pentru a preveni suprapunerea
+offset_b_pos = []
+offset_s_pos = []
+offset_value = 0.30 # O valoare mică de decalare
+
+buyer_positions_set = set(original_b_pos)
+seller_positions_set = set(original_s_pos)
+
+for pos in original_b_pos:
+    if pos in seller_positions_set:
+        offset_b_pos.append((pos[0] - offset_value, pos[1] - offset_value))
+    else:
+        offset_b_pos.append(pos)
+
+for pos in original_s_pos:
+    if pos in buyer_positions_set:
+        offset_s_pos.append((pos[0] + offset_value, pos[1] + offset_value))
+    else:
+        offset_s_pos.append(pos)
+
+if offset_b_pos: ax_harta.scatter(*zip(*offset_b_pos), c='blue', marker='o', s=100, alpha=0.7)
+if offset_s_pos: ax_harta.scatter(*zip(*offset_s_pos), c='red', marker='s', s=100, alpha=0.7)
+if t_pos: ax_harta.scatter(*zip(*t_pos), c='green', marker='*', s=200)
 
 ax_harta.legend(handles=[
-    Line2D([0], [0], marker='o', color='w', label='Cumpărător', markerfacecolor='blue', markersize=8),
-    Line2D([0], [0], marker='s', color='w', label='Casă', markerfacecolor='red', markersize=8),
-    Line2D([0], [0], marker='*', color='w', label='Vândut', markerfacecolor='green', markersize=12)
-], loc='upper right', fontsize=8)
+    Line2D([0], [0], marker='o', color='w', label='Cumpărător', markerfacecolor='blue', markersize=12),
+    Line2D([0], [0], marker='s', color='w', label='Casă', markerfacecolor='red', markersize=12),
+    Line2D([0], [0], marker='*', color='w', label='Vândut', markerfacecolor='green', markersize=16)
+], loc='upper right', fontsize=14)
 
-# Formatare pentru sentimentul continuu în Streamlit
 sentiment_val = getattr(model, 'market_sentiment', 0.5)
 stare = "Optimist" if sentiment_val > 0.6 else ("Anxios" if sentiment_val < 0.4 else "Neutru")
 sentiment_text = f"{sentiment_val:.2f} ({stare})"
+ax_harta.set_title(f"Harta {s_dim}x{s_dim} | Pas {model.steps} | Sentiment: {sentiment_text}", fontsize=18)
 
-# Folosim s_dim pentru dimensiunea hărții
-ax_harta.set_title(f"Harta {s_dim}x{s_dim} | Pas {model.steps} | Sentiment: {sentiment_text}")
-
-# Grafic Liniar
 if st.session_state.istoric_pasi:
-    l1, = ax_grafic.plot(st.session_state.istoric_pasi, st.session_state.istoric_oferta, color='purple',
-                         label="Preț Mediu Cerut", linewidth=2)
-    scat = ax_grafic.scatter(st.session_state.istoric_pasi, st.session_state.istoric_tranzactii, color='green', s=25,
-                             label="Tranzacții Reale")
-    l2, = ax_dobanda.plot(st.session_state.istoric_pasi, st.session_state.istoric_dobanda, color='orange',
-                          linestyle='--', label="Dobândă %")
-    ax_grafic.legend(handles=[l1, scat, l2], loc='upper left', fontsize=7)
+    l1, = ax_grafic.plot(st.session_state.istoric_pasi, st.session_state.istoric_oferta, color='purple', label="Preț Mediu Cerut", linewidth=2)
+    scat = ax_grafic.scatter(st.session_state.istoric_pasi, st.session_state.istoric_tranzactii, color='green', s=100, label="Tranzacții Reale")
+    l2, = ax_dobanda.plot(st.session_state.istoric_pasi, st.session_state.istoric_dobanda, color='orange', linestyle='--', label="Dobândă %")
+    ax_grafic.legend(handles=[l1, scat, l2], loc='upper left', fontsize=14)
 
 ax_grafic.set_ylim(40000, 250000)
 ax_dobanda.set_ylim(0, 22)
-ax_grafic.set_title("Evoluția Prețurilor vs Dobândă", fontsize=10)
+ax_grafic.set_title("Evoluția Prețurilor vs Dobândă", fontsize=18)
 
-# Histograma
 bugete = [a.budget for a in model.agents if type(a).__name__ == "HomeBuyer" and not getattr(a, 'has_home', False)]
 preturi = [a.price for a in model.agents if type(a).__name__ == "Seller" and not getattr(a, 'is_sold', False)]
 
 if bugete: ax_hist.hist(bugete, bins=BINS, color='blue', alpha=0.5, label='Bugete (Cerere)')
 if preturi: ax_hist.hist(preturi, bins=BINS, color='red', alpha=0.5, label='Prețuri (Ofertă)')
 
-ax_hist.set_title("Distribuția Banii vs. Prețurile Cerute", fontsize=10)
-ax_hist.set_xlabel("Suma (€)")
-ax_hist.set_ylabel("Număr de Agenți")
-ax_hist.legend(loc='upper right', fontsize=7)
+ax_hist.set_title("Distribuția Banii vs. Prețurile Cerute", fontsize=18)
+ax_hist.set_xlabel("Suma (€)", fontsize=18)
+ax_hist.set_ylabel("Număr de Agenți", fontsize=18)
+ax_hist.legend(loc='upper right', fontsize=18)
 
 if bugete and preturi:
     zona_max = max(bugete)
@@ -182,7 +205,6 @@ if bugete and preturi:
 
 st.pyplot(fig)
 
-# --- 8. BUCLA DE ANIMAȚIE ---
 if ruleaza_live:
     time.sleep(viteza_animatie)
     st.rerun()
